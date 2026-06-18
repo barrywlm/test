@@ -1,0 +1,912 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>债权金额计算表</title>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<style>
+  :root {
+    --bg: #f5f6f8;
+    --card-bg: #fff;
+    --border: #e2e5ea;
+    --text: #1a1a2e;
+    --text-sec: #6b7280;
+    --accent: #4f46e5;
+    --accent-light: #eef2ff;
+    --danger: #dc2626;
+    --danger-light: #fef2f2;
+    --success: #059669;
+    --success-light: #ecfdf5;
+    --warning: #d97706;
+    --warning-light: #fffbeb;
+    --radius: 10px;
+    --shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+    min-height: 100vh;
+  }
+  .app-header {
+    background: var(--card-bg);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 24px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+  .app-header h1 { font-size: 18px; font-weight: 600; display: flex; align-items: center; gap: 8px; }
+  .header-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  .container { max-width: 1200px; margin: 0 auto; padding: 20px 24px; }
+  .grid { display: grid; grid-template-columns: 1fr; gap: 20px; }
+  @media (min-width: 960px) { .grid { grid-template-columns: 420px 1fr; } }
+
+  .card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .card-header {
+    padding: 14px 20px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: #fafbfc;
+  }
+  .card-header h2 { font-size: 15px; font-weight: 600; }
+  .card-body { padding: 16px 20px; }
+
+  .form-group { margin-bottom: 14px; }
+  .form-group:last-child { margin-bottom: 0; }
+  .form-label { display: block; font-size: 13px; font-weight: 500; color: var(--text-sec); margin-bottom: 4px; }
+  .form-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+
+  @media (max-width: 500px) { .form-row { grid-template-columns: 1fr; } }
+
+  input, select, textarea {
+    width: 100%;
+    padding: 8px 12px;
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    font-size: 13px;
+    font-family: inherit;
+    background: #fff;
+    color: var(--text);
+    transition: border-color 0.15s;
+  }
+  input:focus, select:focus, textarea:focus {
+    outline: none;
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(79,70,229,0.1);
+  }
+
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    padding: 8px 16px;
+    border-radius: 6px;
+    font-size: 13px;
+    font-weight: 500;
+    border: 1px solid var(--border);
+    background: #fff;
+    color: var(--text);
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+  .btn:hover { background: #f3f4f6; }
+  .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .btn-primary:hover { background: #4338ca; }
+  .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+  .btn-danger:hover { background: #b91c1c; }
+  .btn-sm { padding: 5px 10px; font-size: 12px; }
+  .btn-xs { padding: 2px 8px; font-size: 11px; border-radius: 4px; }
+
+  .event-list { margin-top: 8px; }
+  .event-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 9px 12px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    margin-bottom: 8px;
+    background: #fafbfc;
+    font-size: 13px;
+    transition: background 0.15s;
+  }
+  .event-item:hover { background: #fff; }
+  .event-type {
+    padding: 3px 8px;
+    border-radius: 4px;
+    font-size: 11px;
+    font-weight: 600;
+    white-space: nowrap;
+    min-width: 56px;
+    text-align: center;
+  }
+  .event-type.loan { background: #dbeafe; color: #1d4ed8; }
+  .event-type.repay { background: #dcfce7; color: #166534; }
+  .event-type.rate { background: #fef3c7; color: #92400e; }
+  .event-type.marker { background: #f3e8ff; color: #7c3aed; }
+  .event-item .event-date { min-width: 100px; font-weight: 500; }
+  .event-item .event-detail { flex: 1; color: var(--text-sec); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .event-amount { font-weight: 600; min-width: 100px; text-align: right; }
+  .event-amount.inflow { color: var(--success); }
+  .event-amount.outflow { color: var(--danger); }
+
+  .summary-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 12px; margin-bottom: 20px; }
+  .summary-card {
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    text-align: center;
+  }
+  .summary-card .label { font-size: 12px; color: var(--text-sec); margin-bottom: 4px; }
+  .summary-card .value { font-size: 20px; font-weight: 600; }
+  .summary-card.accent { border: 2px solid var(--accent); background: var(--accent-light); }
+  .summary-card.danger { border: 2px solid var(--danger); background: var(--danger-light); }
+
+  .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  table th {
+    background: #f9fafb;
+    padding: 10px 12px;
+    text-align: left;
+    font-weight: 600;
+    border-bottom: 2px solid var(--border);
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--text-sec);
+  }
+  table td { padding: 9px 12px; border-bottom: 1px solid var(--border); }
+  table tr:hover td { background: #f9fafb; }
+  table .num { text-align: right; font-variant-numeric: tabular-nums; font-family: "SF Mono", "Menlo", "Consolas", monospace; }
+  table .seg-penalty td { background: #fef2f2; }
+  table td.amt-danger { color: var(--danger); font-weight: 600; }
+
+  .empty-state { text-align: center; padding: 40px 20px; color: var(--text-sec); }
+
+  .badge { display: inline-flex; align-items: center; padding: 2px 8px; border-radius: 4px; font-size: 11px; font-weight: 600; }
+  .badge-warn { background: var(--warning-light); color: var(--warning); }
+  .badge-ok { background: var(--success-light); color: var(--success); }
+  .badge-danger { background: var(--danger-light); color: var(--danger); }
+
+  .settings-group {
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px 16px;
+    margin-bottom: 14px;
+    background: #fafbfc;
+  }
+  .settings-group h3 { font-size: 13px; font-weight: 600; margin-bottom: 10px; }
+
+  hr { border: none; border-top: 1px solid var(--border); margin: 16px 0; }
+
+  .tooltip {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 16px; height: 16px; border-radius: 50%;
+    background: var(--border); color: var(--text-sec);
+    font-size: 10px; font-weight: 700; cursor: help; margin-left: 4px;
+  }
+
+  .outcome-bar {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding: 12px 16px;
+    background: var(--card-bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    margin-bottom: 16px;
+    font-size: 13px;
+    flex-wrap: wrap;
+  }
+  .outcome-bar .tag { font-weight: 600; white-space: nowrap; }
+  .outcome-bar .tag.ok { color: var(--success); }
+  .outcome-bar .tag.warn { color: var(--warning); }
+  .outcome-bar .tag.bad { color: var(--danger); }
+
+  .timeline {
+    margin-bottom: 20px;
+    overflow-x: auto;
+    padding: 12px 0;
+  }
+  .timeline-track {
+    display: flex;
+    align-items: flex-start;
+    min-width: 600px;
+    gap: 0;
+    position: relative;
+  }
+  .timeline-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    flex-shrink: 0;
+    width: 100px;
+    position: relative;
+  }
+  .timeline-dot {
+    width: 14px; height: 14px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: 0 0 0 2px var(--accent);
+    margin-bottom: 6px;
+    z-index: 1;
+  }
+  .timeline-dot.loan { background: #3b82f6; box-shadow: 0 0 0 2px #3b82f6; }
+  .timeline-dot.repay { background: var(--success); box-shadow: 0 0 0 2px var(--success); }
+  .timeline-dot.rate { background: var(--warning); box-shadow: 0 0 0 2px var(--warning); }
+  .timeline-dot.marker { background: #8b5cf6; box-shadow: 0 0 0 2px #8b5cf6; }
+  .timeline-line {
+    flex: 1;
+    height: 2px;
+    background: var(--border);
+    margin-top: 6px;
+    min-width: 30px;
+  }
+  .timeline-label { font-size: 11px; text-align: center; color: var(--text-sec); line-height: 1.3; }
+  .timeline-date { font-size: 10px; color: var(--text-sec); }
+
+  @media (max-width: 640px) {
+    .header-actions { gap: 4px; }
+    .header-actions .btn { padding: 6px 10px; font-size: 12px; }
+    .container { padding: 12px; }
+  }
+</style>
+</head>
+<body>
+
+<header class="app-header">
+  <h1>债权金额计算表</h1>
+  <div class="header-actions">
+    <button class="btn btn-sm" onclick="resetAll()">清空</button>
+    <button class="btn btn-sm" onclick="loadDemo()">载入示例</button>
+    <button class="btn btn-primary btn-sm" onclick="calculate()">开始计算</button>
+  </div>
+</header>
+
+<div class="container">
+<div class="grid">
+
+  <!-- LEFT: Input -->
+  <div>
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header"><h2>基本信息</h2></div>
+      <div class="card-body">
+        <div class="form-row">
+          <div class="form-group">
+            <label class="form-label">债权人</label>
+            <input id="creditor" placeholder="如：张三">
+          </div>
+          <div class="form-group">
+            <label class="form-label">债务人</label>
+            <input id="debtor" placeholder="如：李四">
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label">案号 / 备注</label>
+          <input id="caseRef" placeholder="如：(2025)粤0305民初1234号">
+        </div>
+      </div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px">
+      <div class="card-header">
+        <h2>事件时间轴</h2>
+        <button class="btn btn-sm btn-primary" onclick="addEvent()">+ 添加</button>
+      </div>
+      <div class="card-body">
+        <div class="event-list" id="eventList">
+          <div class="empty-state">暂无事件，点击「+ 添加」开始</div>
+        </div>
+        <div class="timeline" id="timeline" style="display:none"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header"><h2>计算设置</h2></div>
+      <div class="card-body">
+        <div class="settings-group">
+          <h3>利率</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">约定年利率 (%)<span class="tooltip" title="借款合同约定的年化利率">?</span></label>
+              <input id="contractRate" type="number" step="0.01" value="12">
+            </div>
+            <div class="form-group">
+              <label class="form-label">罚息年利率 (%)<span class="tooltip" title="逾期后罚息年化利率">?</span></label>
+              <input id="penaltyRate" type="number" step="0.01" value="24">
+            </div>
+          </div>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">利率上限基准</label>
+              <select id="rateCapType" onchange="toggleRateCap()">
+                <option value="lpr1y">一年期 LPR (3.10%)</option>
+                <option value="custom">自定义</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">自定义上限 (%)</label>
+              <input id="rateCapCustom" type="number" step="0.01" value="12.4" disabled>
+            </div>
+          </div>
+        </div>
+        <div class="settings-group">
+          <h3>冲抵规则</h3>
+          <div class="form-group">
+            <select id="allocationRule">
+              <option value="interest_first">先息后本（优先冲抵利息，余额冲本金）</option>
+              <option value="principal_first">先本后息（优先冲抵本金，余额冲利息）</option>
+              <option value="penalty_first">罚息优先（罚息 → 利息 → 本金）</option>
+              <option value="proportional">按比例冲抵（利息与本金按比例分摊）</option>
+            </select>
+          </div>
+        </div>
+        <div class="settings-group">
+          <h3>计息方式</h3>
+          <div class="form-row">
+            <div class="form-group">
+              <label class="form-label">年计息天数</label>
+              <select id="daysPerYear">
+                <option value="365">365 天</option>
+                <option value="360">360 天（银行惯例）</option>
+              </select>
+            </div>
+            <div class="form-group">
+              <label class="form-label">利率上限倍数<span class="tooltip" title="民间借贷4倍LPR；金融借款1倍；选「不限」按约定利率">?</span></label>
+              <select id="rateCapMultiple">
+                <option value="4">4 倍 LPR</option>
+                <option value="1">1 倍 LPR</option>
+                <option value="0">不限</option>
+              </select>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- RIGHT: Results -->
+  <div id="resultsPanel">
+    <div class="empty-state" style="padding:80px 20px">
+      <p style="font-size:48px; margin-bottom:12px">&#x1F4D0;</p>
+      <p style="font-size:15px; font-weight:500; margin-bottom:4px">等待计算</p>
+      <p>填写左侧信息后点击「开始计算」</p>
+    </div>
+  </div>
+
+</div>
+</div>
+
+<!-- Modal -->
+<div id="eventModal" style="display:none; position:fixed; inset:0; background:rgba(0,0,0,0.35); z-index:200; align-items:center; justify-content:center;">
+  <div style="background:#fff; border-radius:12px; padding:24px; max-width:480px; width:92%; max-height:90vh; overflow-y:auto;">
+    <h2 style="font-size:16px; font-weight:600; margin-bottom:16px;" id="modalTitle">添加事件</h2>
+    <div class="form-group">
+      <label class="form-label">事件类型</label>
+      <select id="evtType" onchange="onEventTypeChange()">
+        <option value="loan">放款</option>
+        <option value="repay">还款</option>
+        <option value="rate">利率调整</option>
+        <option value="marker">时间节点（到期日/罚息起算/截至日等）</option>
+      </select>
+    </div>
+    <div class="form-group">
+      <label class="form-label">日期</label>
+      <input type="date" id="evtDate">
+    </div>
+    <div class="form-group" id="evtAmountGroup">
+      <label class="form-label" id="evtAmountLabel">金额 (元)</label>
+      <input type="number" id="evtAmount" step="0.01" placeholder="0.00">
+    </div>
+    <div class="form-group" id="evtRateGroup" style="display:none">
+      <label class="form-label">新利率 (%)</label>
+      <input type="number" id="evtRate" step="0.01" placeholder="10">
+    </div>
+    <div class="form-group">
+      <label class="form-label">说明</label>
+      <input id="evtDesc" placeholder="如：第一笔放款 / 提前还款">
+    </div>
+    <div style="display:flex; gap:8px; justify-content:flex-end; margin-top:16px;">
+      <button class="btn" onclick="closeModal()">取消</button>
+      <button class="btn btn-primary" onclick="saveEvent()">保存</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ─── STATE ───
+let events = [];
+let editingIndex = -1;
+
+// ─── EVENT CRUD ───
+function addEvent(idx) {
+  editingIndex = idx !== undefined ? idx : -1;
+  const m = document.getElementById('eventModal');
+  if (editingIndex >= 0) {
+    const e = events[editingIndex];
+    document.getElementById('modalTitle').textContent = '编辑事件';
+    document.getElementById('evtType').value = e.type;
+    document.getElementById('evtDate').value = e.date;
+    document.getElementById('evtAmount').value = e.amount || '';
+    document.getElementById('evtRate').value = e.rate || '';
+    document.getElementById('evtDesc').value = e.desc || '';
+  } else {
+    document.getElementById('modalTitle').textContent = '添加事件';
+    document.getElementById('evtType').value = 'loan';
+    document.getElementById('evtDate').value = new Date().toISOString().split('T')[0];
+    document.getElementById('evtAmount').value = '';
+    document.getElementById('evtRate').value = '';
+    document.getElementById('evtDesc').value = '';
+  }
+  onEventTypeChange();
+  m.style.display = 'flex';
+}
+
+function closeModal() { document.getElementById('eventModal').style.display = 'none'; editingIndex = -1; }
+
+function onEventTypeChange() {
+  const type = document.getElementById('evtType').value;
+  document.getElementById('evtAmountGroup').style.display = (type === 'loan' || type === 'repay') ? '' : 'none';
+  document.getElementById('evtRateGroup').style.display = (type === 'rate') ? '' : 'none';
+  document.getElementById('evtAmountLabel').textContent = type === 'loan' ? '放款金额 (元)' : '还款金额 (元)';
+}
+
+function saveEvent() {
+  const type = document.getElementById('evtType').value;
+  const date = document.getElementById('evtDate').value;
+  const amount = parseFloat(document.getElementById('evtAmount').value) || 0;
+  const rate = parseFloat(document.getElementById('evtRate').value) || 0;
+  const desc = document.getElementById('evtDesc').value;
+
+  if (!date) { alert('请选择日期'); return; }
+  if ((type === 'loan' || type === 'repay') && amount <= 0) { alert('请输入有效金额'); return; }
+  if (type === 'rate' && rate <= 0) { alert('请输入有效利率'); return; }
+
+  const evt = { type, date, amount, rate, desc: desc || defaultDesc(type) };
+  if (editingIndex >= 0) events[editingIndex] = evt;
+  else events.push(evt);
+
+  events.sort((a, b) => a.date.localeCompare(b.date));
+  closeModal();
+  renderAll();
+  if (events.length >= 2) calculate();
+}
+
+function defaultDesc(t) { return { loan: '放款', repay: '还款', rate: '利率调整', marker: '时间节点' }[t] || ''; }
+
+function deleteEvent(idx) {
+  if (!confirm('确定删除此事件？')) return;
+  events.splice(idx, 1);
+  renderAll();
+  if (events.length >= 2) calculate();
+  else document.getElementById('resultsPanel').innerHTML = '<div class="empty-state" style="padding:80px 20px"><p style="font-size:48px; margin-bottom:12px">&#x1F4D0;</p><p style="font-size:15px; font-weight:500; margin-bottom:4px">等待计算</p><p>填写左侧信息后点击「开始计算」</p></div>';
+}
+
+// ─── RENDER ───
+function renderAll() { renderEvents(); renderTimeline(); }
+
+function renderEvents() {
+  const list = document.getElementById('eventList');
+  if (events.length === 0) { list.innerHTML = '<div class="empty-state">暂无事件，点击「+ 添加」开始</div>'; return; }
+  const labels = { loan: '放款', repay: '还款', rate: '调息', marker: '节点' };
+  const cls = { loan: 'loan', repay: 'repay', rate: 'rate', marker: 'marker' };
+  list.innerHTML = events.map((e, i) => {
+    let detail = e.desc || '';
+    let amt = '';
+    if (e.type === 'loan') amt = `<span class="event-amount inflow">+${fmt(e.amount)}</span>`;
+    else if (e.type === 'repay') amt = `<span class="event-amount outflow">-${fmt(e.amount)}</span>`;
+    else if (e.type === 'rate') detail = `${detail} ${e.rate}%`;
+    return `<div class="event-item">
+      <span class="event-type ${cls[e.type]}">${labels[e.type]}</span>
+      <span class="event-date">${e.date}</span>
+      <span class="event-detail">${detail}</span>
+      ${amt}
+      <button class="btn btn-xs" onclick="addEvent(${i})" title="编辑">&#9998;</button>
+      <button class="btn btn-xs" onclick="deleteEvent(${i})" title="删除" style="color:var(--danger)">&#10005;</button>
+    </div>`;
+  }).join('');
+}
+
+function renderTimeline() {
+  const tl = document.getElementById('timeline');
+  if (events.length < 2) { tl.style.display = 'none'; return; }
+  const cls = { loan: 'loan', repay: 'repay', rate: 'rate', marker: 'marker' };
+  const labels = { loan: '放款', repay: '还款', rate: '调息', marker: '节点' };
+  let html = '<div class="timeline-track">';
+  events.forEach((e, i) => {
+    html += `<div class="timeline-node">
+      <div class="timeline-dot ${cls[e.type]}"></div>
+      <div class="timeline-label">${labels[e.type]}</div>
+      <div class="timeline-date">${e.date.slice(5)}</div>
+    </div>`;
+    if (i < events.length - 1) html += '<div class="timeline-line"></div>';
+  });
+  html += '</div>';
+  tl.innerHTML = html;
+  tl.style.display = 'block';
+}
+
+// ─── CALCULATION ENGINE ───
+function fmt(n) { return n.toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function fmtR(n) { return n.toFixed(4) + '%'; }
+function dayDiff(a, b) { return Math.round((new Date(b) - new Date(a)) / 86400000); }
+
+function getRateCap() {
+  const t = document.getElementById('rateCapType').value;
+  return t === 'lpr1y' ? 3.10 : (parseFloat(document.getElementById('rateCapCustom').value) || 12.4);
+}
+
+function calculate() {
+  if (events.length < 2) {
+    document.getElementById('resultsPanel').innerHTML = '<div class="empty-state" style="padding:80px 20px"><p>至少需要 2 个事件才能生成计算期间</p></div>';
+    return;
+  }
+
+  const sorted = [...events].sort((a, b) => a.date.localeCompare(b.date));
+  const daysYear = parseInt(document.getElementById('daysPerYear').value);
+  const contractRate = parseFloat(document.getElementById('contractRate').value) || 12;
+  const penaltyRate = parseFloat(document.getElementById('penaltyRate').value) || 24;
+  const allocRule = document.getElementById('allocationRule').value;
+  const rateCapBase = getRateCap();
+  const rateCapMult = parseInt(document.getElementById('rateCapMultiple').value);
+  const rateCap = rateCapMult > 0 ? rateCapBase * rateCapMult : Infinity;
+
+  // ── State ──
+  let principal = 0;
+  let accruedInt = 0;
+  let accruedPen = 0;
+  let totalIntPaid = 0, totalPrinPaid = 0, totalDisbursed = 0;
+  let curRate = contractRate;
+  let inPenalty = false;
+  let effRate = Math.min(curRate, rateCap);
+  let segments = [];
+
+  // Process event balance effects
+  function applyEvent(evt) {
+    if (evt.type === 'loan') {
+      principal += evt.amount;
+      totalDisbursed += evt.amount;
+    } else if (evt.type === 'repay') {
+      let rem = evt.amount;
+      evt._penPaid = 0; evt._intPaid = 0; evt._prinPaid = 0;
+
+      if (allocRule === 'penalty_first') {
+        const p = Math.min(rem, accruedPen); evt._penPaid = p; accruedPen -= p; rem -= p;
+        const i = Math.min(rem, accruedInt); evt._intPaid = i; accruedInt -= i; rem -= i;
+        const r = Math.min(rem, principal); evt._prinPaid = r; principal -= r;
+      } else if (allocRule === 'interest_first') {
+        const i = Math.min(rem, accruedInt); evt._intPaid = i; accruedInt -= i; rem -= i;
+        const r = Math.min(rem, principal); evt._prinPaid = r; principal -= r;
+      } else if (allocRule === 'principal_first') {
+        const r = Math.min(rem, principal); evt._prinPaid = r; principal -= r; rem -= r;
+        const i = Math.min(rem, accruedInt); evt._intPaid = i; accruedInt -= i;
+      } else if (allocRule === 'proportional') {
+        const tot = accruedInt + accruedPen;
+        if (tot > 0) {
+          const ip = accruedInt / tot, pp = accruedPen / tot;
+          evt._intPaid = Math.min(rem * ip, accruedInt); evt._penPaid = Math.min(rem * pp, accruedPen);
+          rem -= evt._intPaid + evt._penPaid; accruedInt -= evt._intPaid; accruedPen -= evt._penPaid;
+        }
+        const r = Math.min(rem, principal); evt._prinPaid = r; principal -= r;
+      }
+      totalIntPaid += evt._intPaid;
+      totalPrinPaid += evt._prinPaid;
+    } else if (evt.type === 'rate') {
+      curRate = evt.rate;
+      effRate = Math.min(curRate, rateCap);
+    } else if (evt.type === 'marker') {
+      const d = (evt.desc || '');
+      if (d.includes('到期') || d.includes('逾期') || d.includes('罚息') || d.includes('违约')) {
+        inPenalty = true;
+      }
+    }
+    effRate = Math.min(curRate, rateCap);
+  }
+
+  // Process first event to set initial state
+  applyEvent(sorted[0]);
+
+  // Generate segments
+  for (let i = 0; i < sorted.length - 1; i++) {
+    const segStart = sorted[i].date;
+    const segEnd = sorted[i+1].date;
+    const days = dayDiff(segStart, segEnd);
+
+    if (days <= 0) {
+      applyEvent(sorted[i+1]);
+      continue;
+    }
+
+    const prinStart = principal;
+    const dailyInt = principal * (effRate / 100) / daysYear;
+    const segInt = dailyInt * days;
+
+    let segPen = 0;
+    if (inPenalty) {
+      const penEff = Math.min(penaltyRate, rateCap);
+      segPen = principal * (penEff / 100) / daysYear * days;
+    }
+
+    accruedInt += segInt;
+    accruedPen += segPen;
+
+    // Save segment before applying end event
+    segments.push({
+      segStart, segEnd, days,
+      prinStart, prinEnd: principal,
+      rate: effRate,
+      inPenalty,
+      segInt, segPen,
+      accInt: accruedInt, accPen: accruedPen,
+      startEvent: sorted[i], endEvent: sorted[i+1]
+    });
+
+    // Apply end event's balance changes
+    applyEvent(sorted[i+1]);
+  }
+
+  // Final balances (update last segment's end principal)
+  if (segments.length > 0) {
+    const last = segments[segments.length - 1];
+    last.prinEnd = principal;
+  }
+
+  const totalInt = segments.reduce((s, x) => s + x.segInt, 0);
+  const totalPen = segments.reduce((s, x) => s + x.segPen, 0);
+  const totalOwed = principal + accruedInt + accruedPen;
+
+  // Check rate compliance
+  const rateOk = contractRate <= rateCap;
+  const penOk = penaltyRate <= rateCap;
+
+  // Build result HTML
+  const creditor = document.getElementById('creditor').value || '—';
+  const debtor = document.getElementById('debtor').value || '—';
+  const caseRef = document.getElementById('caseRef').value || '—';
+
+  const ruleNames = { interest_first: '先息后本', principal_first: '先本后息', penalty_first: '罚息优先', proportional: '按比例冲抵' };
+
+  let html = '';
+
+  // Summary cards
+  html += `<div class="summary-grid">
+    <div class="summary-card"><div class="label">放款总额</div><div class="value">${fmt(totalDisbursed)}</div></div>
+    <div class="summary-card"><div class="label">已还本金</div><div class="value" style="color:var(--success)">${fmt(totalPrinPaid)}</div></div>
+    <div class="summary-card${principal > 0 ? ' danger' : ''}"><div class="label">剩余本金</div><div class="value">${fmt(principal)}</div></div>
+    <div class="summary-card"><div class="label">累计利息</div><div class="value">${fmt(totalInt)}</div></div>
+    <div class="summary-card"><div class="label">累计罚息</div><div class="value" style="color:${totalPen>0?'var(--danger)':'inherit'}">${fmt(totalPen)}</div></div>
+    <div class="summary-card"><div class="label">已付利息</div><div class="value" style="color:var(--success)">${fmt(totalIntPaid)}</div></div>
+    <div class="summary-card${accruedInt>0?' danger':''}"><div class="label">未付利息</div><div class="value">${fmt(accruedInt)}</div></div>
+    <div class="summary-card${accruedPen>0?' danger':''}"><div class="label">未付罚息</div><div class="value">${fmt(accruedPen)}</div></div>
+  </div>`;
+
+  html += `<div class="summary-card accent" style="margin-bottom:16px;">
+    <div class="label">债权总额 = 剩余本金 + 未付利息 + 未付罚息</div>
+    <div class="value" style="font-size:26px;">${fmt(totalOwed)}</div>
+  </div>`;
+
+  // Compliance bar
+  html += `<div class="outcome-bar">
+    <span>约定利率 ${contractRate}%</span>
+    <span class="tag ${rateOk?'ok':'bad'}">${rateOk ? '合规' : '超出上限 ' + rateCap.toFixed(2) + '%'}</span>
+    <span>&nbsp;|&nbsp;</span>
+    <span>罚息利率 ${penaltyRate}%</span>
+    <span class="tag ${penOk?'ok':'bad'}">${penOk ? '合规' : '超出上限'}</span>
+    <span>&nbsp;|&nbsp;</span>
+    <span>冲抵规则：${ruleNames[allocRule]}</span>
+    <span>&nbsp;|&nbsp;</span>
+    <span>计息天数：${daysYear}天/年</span>
+  </div>`;
+
+  // Detail table
+  html += `<div class="card"><div class="card-header">
+    <h2>分段计算明细 (${segments.length} 段)</h2>
+    <div style="display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="exportCSV()">导出 CSV</button>
+      <button class="btn btn-sm btn-primary" onclick="exportExcel()">导出 Excel</button>
+    </div>
+  </div>
+  <div class="table-wrap"><table>
+    <thead><tr>
+      <th>#</th><th>起始日</th><th>截止日</th><th>天数</th>
+      <th>期初本金</th><th>年利率</th><th>期间利息</th>
+      <th>罚息</th><th>期末本金</th><th>还款冲抵</th>
+      <th>累计利息</th><th>累计罚息</th>
+    </tr></thead>
+    <tbody>`;
+
+  segments.forEach((seg, i) => {
+    const endEvt = seg.endEvent;
+    let repayDetail = '—';
+    if (endEvt.type === 'repay') {
+      const parts = [];
+      if (endEvt._intPaid > 0) parts.push('息' + fmt(endEvt._intPaid));
+      if (endEvt._penPaid > 0) parts.push('罚' + fmt(endEvt._penPaid));
+      if (endEvt._prinPaid > 0) parts.push('本' + fmt(endEvt._prinPaid));
+      repayDetail = parts.join(' ');
+    }
+    if (endEvt.type === 'loan') repayDetail = '放款 +' + fmt(endEvt.amount);
+    if (endEvt.type === 'rate') repayDetail = '利率→' + endEvt.rate + '%';
+    if (endEvt.type === 'marker') repayDetail = endEvt.desc || '节点';
+
+    html += `<tr class="${seg.inPenalty ? 'seg-penalty' : ''}">
+      <td>${i+1}</td>
+      <td>${seg.segStart}</td>
+      <td>${seg.segEnd}</td>
+      <td class="num">${seg.days}</td>
+      <td class="num">${fmt(seg.prinStart)}</td>
+      <td class="num">${fmtR(seg.rate)}</td>
+      <td class="num">${fmt(seg.segInt)}</td>
+      <td class="num${seg.segPen>0?' amt-danger':''}">${seg.segPen>0 ? fmt(seg.segPen) : '—'}</td>
+      <td class="num">${fmt(seg.prinEnd)}</td>
+      <td>${repayDetail}</td>
+      <td class="num">${fmt(seg.accInt)}</td>
+      <td class="num${seg.accPen>0?' amt-danger':''}">${seg.accPen>0 ? fmt(seg.accPen) : '0.00'}</td>
+    </tr>`;
+  });
+
+  html += '</tbody></table></div></div>';
+
+  // Event summary
+  html += `<div class="card" style="margin-top:16px"><div class="card-header"><h2>事件汇总</h2></div>
+    <div class="table-wrap"><table>
+      <thead><tr><th>#</th><th>日期</th><th>事件</th><th>金额/利率</th><th>说明</th></tr></thead>
+      <tbody>`;
+  sorted.forEach((e, i) => {
+    let val = '—';
+    if (e.type === 'loan') val = '+' + fmt(e.amount);
+    if (e.type === 'repay') {
+      val = '-' + fmt(e.amount);
+      const parts = [];
+      if (e._intPaid > 0) parts.push('利息' + fmt(e._intPaid));
+      if (e._penPaid > 0) parts.push('罚息' + fmt(e._penPaid));
+      if (e._prinPaid > 0) parts.push('本金' + fmt(e._prinPaid));
+      if (parts.length) val += ' (' + parts.join('，') + ')';
+    }
+    if (e.type === 'rate') val = e.rate + '%';
+    html += `<tr><td>${i+1}</td><td>${e.date}</td><td>${defaultDesc(e.type)}</td><td>${val}</td><td>${e.desc||''}</td></tr>`;
+  });
+  html += '</tbody></table></div></div>';
+
+  document.getElementById('resultsPanel').innerHTML = html;
+
+  // Store for export
+  window._r = { creditor, debtor, caseRef, totalDisbursed, totalPrinPaid, principal,
+    totalInt, totalPen, totalIntPaid, accruedInt, accruedPen, totalOwed,
+    segments, sorted, daysYear, allocRule, ruleNames, contractRate, penaltyRate };
+}
+
+// ─── EXPORT ───
+function exportCSV() {
+  if (!window._r) return alert('请先计算');
+  const r = window._r;
+  const BOM = '\uFEFF';
+  let csv = BOM + '序号,起始日,截止日,天数,期初本金,年利率(%),期间利息,罚息,期末本金,还款冲抵,累计利息,累计罚息\n';
+  r.segments.forEach((seg, i) => {
+    const endEvt = seg.endEvent;
+    let rd = '—';
+    if (endEvt.type === 'repay') {
+      const p = [];
+      if (endEvt._intPaid>0) p.push('息'+fmt(endEvt._intPaid));
+      if (endEvt._penPaid>0) p.push('罚'+fmt(endEvt._penPaid));
+      if (endEvt._prinPaid>0) p.push('本'+fmt(endEvt._prinPaid));
+      rd = p.join(' ');
+    }
+    if (endEvt.type === 'loan') rd = '放款+'+fmt(endEvt.amount);
+    if (endEvt.type === 'rate') rd = '利率→'+endEvt.rate+'%';
+    if (endEvt.type === 'marker') rd = (endEvt.desc||'节点').replace(/,/g,'，');
+    csv += `${i+1},${seg.segStart},${seg.segEnd},${seg.days},${seg.prinStart},${seg.rate},${seg.segInt.toFixed(2)},${seg.segPen.toFixed(2)},${seg.prinEnd},"${rd.replace(/"/g,'""')}",${seg.accInt.toFixed(2)},${seg.accPen.toFixed(2)}\n`;
+  });
+  csv += `\n,,汇总,,,放款总额,${r.totalDisbursed},已还本金,${r.totalPrinPaid},剩余本金,${r.principal}\n`;
+  csv += `,,,累计利息,${r.totalInt.toFixed(2)},累计罚息,${r.totalPen.toFixed(2)},已付利息,${r.totalIntPaid}\n`;
+  csv += `,,,未付利息,${r.accruedInt.toFixed(2)},未付罚息,${r.accruedPen.toFixed(2)},债权总额,${r.totalOwed.toFixed(2)}\n`;
+  downloadFile('债权计算表.csv', csv);
+}
+
+function exportExcel() {
+  if (!window._r) return alert('请先计算');
+  const r = window._r;
+  const data = [['序号','起始日','截止日','天数','期初本金','年利率(%)','期间利息','罚息','期末本金','还款冲抵','累计利息','累计罚息']];
+  r.segments.forEach((seg, i) => {
+    const endEvt = seg.endEvent;
+    let rd = '—';
+    if (endEvt.type === 'repay') {
+      const p = [];
+      if (endEvt._intPaid>0) p.push('息'+fmt(endEvt._intPaid));
+      if (endEvt._penPaid>0) p.push('罚'+fmt(endEvt._penPaid));
+      if (endEvt._prinPaid>0) p.push('本'+fmt(endEvt._prinPaid));
+      rd = p.join(' ');
+    }
+    if (endEvt.type === 'loan') rd = '放款+'+fmt(endEvt.amount);
+    if (endEvt.type === 'rate') rd = '利率→'+endEvt.rate+'%';
+    if (endEvt.type === 'marker') rd = endEvt.desc || '节点';
+    data.push([i+1, seg.segStart, seg.segEnd, seg.days,
+      seg.prinStart, seg.rate, +seg.segInt.toFixed(2), +seg.segPen.toFixed(2),
+      seg.prinEnd, rd,
+      +seg.accInt.toFixed(2), +seg.accPen.toFixed(2)]);
+  });
+  data.push([],['汇总'],['放款总额',r.totalDisbursed,'已还本金',r.totalPrinPaid,'剩余本金',r.principal]);
+  data.push(['累计利息',r.totalInt,'累计罚息',r.totalPen,'已付利息',r.totalIntPaid]);
+  data.push(['未付利息',r.accruedInt,'未付罚息',r.accruedPen]);
+  data.push(['债权总额',r.totalOwed]);
+  data.push([],['债权人',r.creditor,'债务人',r.debtor,'案号',r.caseRef]);
+  data.push(['计息天数',r.daysYear+'天/年','冲抵规则',r.ruleNames[r.allocRule]]);
+
+  const ws = XLSX.utils.aoa_to_sheet(data);
+  ws['!cols'] = Array(13).fill(null).map((_, i) => ({ wch: [6,12,12,6,14,10,14,12,14,28,14,14][i] || 14 }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, '债权计算表');
+  XLSX.writeFile(wb, '债权计算表.xlsx');
+}
+
+function downloadFile(name, content) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([content], { type: 'text/csv;charset=utf-8;' }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+}
+
+// ─── DEMO ───
+function loadDemo() {
+  document.getElementById('creditor').value = '张建国';
+  document.getElementById('debtor').value = '李宏达';
+  document.getElementById('caseRef').value = '(2025)粤0305民初1234号';
+  document.getElementById('contractRate').value = '12';
+  document.getElementById('penaltyRate').value = '24';
+  document.getElementById('allocationRule').value = 'interest_first';
+
+  events = [
+    { type:'loan', date:'2023-01-15', amount:500000, rate:0, desc:'第一笔放款' },
+    { type:'loan', date:'2023-03-20', amount:300000, rate:0, desc:'第二笔放款' },
+    { type:'repay', date:'2023-06-30', amount:200000, rate:0, desc:'首次还款' },
+    { type:'rate', date:'2023-09-01', amount:0, rate:10, desc:'利率下调至10%' },
+    { type:'marker', date:'2024-01-15', amount:0, rate:0, desc:'借款到期' },
+    { type:'repay', date:'2024-03-10', amount:100000, rate:0, desc:'第二次还款' },
+    { type:'marker', date:'2025-06-18', amount:0, rate:0, desc:'计息截至日' },
+  ];
+  renderAll();
+  calculate();
+}
+
+function resetAll() {
+  if (!confirm('确定清空所有数据？')) return;
+  document.getElementById('creditor').value = '';
+  document.getElementById('debtor').value = '';
+  document.getElementById('caseRef').value = '';
+  document.getElementById('contractRate').value = '12';
+  document.getElementById('penaltyRate').value = '24';
+  document.getElementById('allocationRule').value = 'interest_first';
+  events = [];
+  renderAll();
+  document.getElementById('timeline').style.display = 'none';
+  document.getElementById('resultsPanel').innerHTML = '<div class="empty-state" style="padding:80px 20px"><p style="font-size:48px; margin-bottom:12px">&#x1F4D0;</p><p style="font-size:15px; font-weight:500; margin-bottom:4px">等待计算</p><p>填写左侧信息后点击「开始计算」</p></div>';
+}
+
+function toggleRateCap() {
+  document.getElementById('rateCapCustom').disabled = document.getElementById('rateCapType').value !== 'custom';
+}
+
+// Modal click outside
+document.getElementById('eventModal').addEventListener('click', function(e) { if (e.target === this) closeModal(); });
+
+// Init
+toggleRateCap();
+</script>
+</body>
+</html>
